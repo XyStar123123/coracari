@@ -1,0 +1,1 @@
+Buat database dulu baru import sql ke database
