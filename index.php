@@ -21,7 +21,7 @@ try {
                                    JOIN districts d ON v.district_id = d.id 
                                    JOIN regencies r ON d.regency_id = r.id
                                    JOIN provinces p ON r.province_id = p.id
-                                   WHERE v.name LIKE ? LIMIT 10");
+                                   WHERE v.name LIKE ?");
             $stmt->execute(["$q%"]);
             echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
         } 
