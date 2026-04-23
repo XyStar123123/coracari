@@ -1,7 +1,7 @@
 <?php
 // match.php
 $host = 'localhost';
-$db   = 'indonesia'; 
+$db   = 'my_nation';
 $user = 'root';
 $pass = '';
 
@@ -13,19 +13,19 @@ try {
         header('Content-Type: application/json');
         $v = strtoupper(trim($_GET['v'] ?? ''));
         $d = strtoupper(trim($_GET['d'] ?? ''));
-        
+
         if (empty($v) || empty($d)) {
             echo json_encode(['error' => 'EMPTY_INPUT']);
             exit;
         }
 
         $stmt = $pdo->prepare("
-            SELECT v.name as village, d.name as district, r.name as regency, p.name as province 
-            FROM villages v
-            JOIN districts d ON v.district_id = d.id
-            JOIN regencies r ON d.regency_id = r.id
-            JOIN provinces p ON r.province_id = p.id
-            WHERE v.name = ? AND d.name = ?
+            SELECT d.nama AS village, k.nama AS district, kb.nama AS regency, p.nama AS province
+            FROM desa d
+            JOIN kecamatan k  ON d.kecamatan_id = k.id
+            JOIN kabupaten kb ON k.kabupaten_id  = kb.id
+            JOIN provinsi  p  ON kb.provinsi_id  = p.id
+            WHERE d.nama = ? AND k.nama = ?
         ");
         $stmt->execute([$v, $d]);
         $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -52,7 +52,6 @@ try {
 
         .grid-wrapper { border: 1px solid var(--border-color); border-radius: 12px; overflow: hidden; background: white; }
         
-        /* Tambah kolom 50px untuk No */
         .grid-header { 
             display: grid; grid-template-columns: 50px 280px 280px 1fr; 
             background: #f5f5f7; font-size: 10px; font-weight: 700; color: #86868b; 
@@ -60,14 +59,12 @@ try {
         }
         .grid-header div { padding: 12px 15px; border-right: 1px solid var(--border-color); text-align: center; }
 
-        /* Row Numbering Logic */
         #rows-container { display: flex; flex-direction: column; counter-reset: rowNumber; }
         .data-row { 
             display: grid; grid-template-columns: 50px 280px 280px 1fr; 
             border-bottom: 1px solid #f0f0f2; min-height: 48px; align-items: stretch;
         }
         
-        /* Kolom Nomor */
         .cell-no { 
             display: flex; align-items: center; justify-content: center; 
             background: #fbfbfd; border-right: 1px solid var(--border-color);
@@ -81,7 +78,6 @@ try {
         
         .cell-result { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
 
-        /* UI Badges */
         .badge-match { background: #2ea44f; color: white; padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 9px; text-transform: uppercase; }
         .badge-fail { color: #ff3b30; font-size: 11px; font-weight: 500; }
         .location-info { color: #86868b; font-size: 11px; }
@@ -113,9 +109,9 @@ try {
 
 <script>
     const container = document.getElementById('rows-container');
-    const cache = new Map();
+    const cache     = new Map();
 
-    window.onload = () => { if(container.children.length === 0) addRow(); };
+    window.onload = () => { if (container.children.length === 0) addRow(); };
 
     function addRow(v = '', d = '') {
         const row = document.createElement('div');
@@ -139,19 +135,19 @@ try {
         });
 
         container.appendChild(row);
-        if(v && d) triggerCheck(row);
+        if (v && d) triggerCheck(row);
         return row;
     }
 
     async function handlePaste(e) {
         e.preventDefault();
-        const target = e.target;
+        const target      = e.target;
         const isKecamatan = target.classList.contains('d-input');
-        const text = (e.clipboardData || window.clipboardData).getData('text/plain');
-        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l !== "");
+        const text        = (e.clipboardData || window.clipboardData).getData('text/plain');
+        const lines       = text.split(/\r?\n/).map(l => l.trim()).filter(l => l !== "");
 
         let currentRows = Array.from(container.querySelectorAll('.data-row'));
-        let startIndex = currentRows.indexOf(target.closest('.data-row'));
+        let startIndex  = currentRows.indexOf(target.closest('.data-row'));
 
         for (let i = 0; i < lines.length; i++) {
             let row;
@@ -161,7 +157,7 @@ try {
                 row = addRow();
             }
 
-            const parts = lines[i].split('\t');
+            const parts  = lines[i].split('\t');
             const vInput = row.querySelector('.v-input');
             const dInput = row.querySelector('.d-input');
 
@@ -183,25 +179,25 @@ try {
     }
 
     async function triggerCheck(row) {
-        const v = row.querySelector('.v-input').innerText.trim();
-        const d = row.querySelector('.d-input').innerText.trim();
+        const v      = row.querySelector('.v-input').innerText.trim();
+        const d      = row.querySelector('.d-input').innerText.trim();
         const resCol = row.querySelector('.cell-result');
 
         if (!v || !d) {
-            resCol.innerHTML = v || d ? '<span class="badge-fail">Menunggu input...</span>' : '';
+            resCol.innerHTML = (v || d) ? '<span class="badge-fail">Menunggu input...</span>' : '';
             return;
         }
 
         resCol.innerHTML = '<span class="loader">Checking...</span>';
         const key = `${v.toUpperCase()}_${d.toUpperCase()}`;
-        
+
         if (cache.has(key)) {
             renderResult(resCol, cache.get(key));
             return;
         }
 
         try {
-            const res = await fetch(`?action=check_match&v=${encodeURIComponent(v)}&d=${encodeURIComponent(d)}`);
+            const res  = await fetch(`?action=check_match&v=${encodeURIComponent(v)}&d=${encodeURIComponent(d)}`);
             const data = await res.json();
             cache.set(key, data);
             renderResult(resCol, data);

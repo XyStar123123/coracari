@@ -1,7 +1,6 @@
 <?php
-// Konfigurasi Database
 $host = 'localhost';
-$db   = 'indonesia'; 
+$db   = 'my_nation';
 $user = 'root';
 $pass = '';
 
@@ -11,28 +10,31 @@ try {
 
     if (isset($_GET['action'])) {
         header('Content-Type: application/json');
-        $q = strtolower(trim($_GET['q']));
+        $q = strtoupper(trim($_GET['q']));
         if (strlen($q) < 3) { echo json_encode([]); exit; }
 
         if ($_GET['action'] === 'search_kelurahan') {
-            // Query JOIN ke Districts, Regencies, dan Provinces
-            $stmt = $pdo->prepare("SELECT v.name as desa, d.name as kec, r.name as kab, p.name as prov
-                                   FROM villages v 
-                                   JOIN districts d ON v.district_id = d.id 
-                                   JOIN regencies r ON d.regency_id = r.id
-                                   JOIN provinces p ON r.province_id = p.id
-                                   WHERE v.name LIKE ?");
+            $stmt = $pdo->prepare("
+                SELECT d.nama AS desa, k.nama AS kec, kb.nama AS kab, p.nama AS prov
+                FROM desa d
+                JOIN kecamatan k  ON d.kecamatan_id = k.id
+                JOIN kabupaten kb ON k.kabupaten_id  = kb.id
+                JOIN provinsi  p  ON kb.provinsi_id  = p.id
+                WHERE d.nama LIKE ?
+                LIMIT 10
+            ");
             $stmt->execute(["$q%"]);
             echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
-        } 
-        
-        elseif ($_GET['action'] === 'search_kecamatan') {
-            // Query JOIN ke Regencies dan Provinces
-            $stmt = $pdo->prepare("SELECT d.name as kec, r.name as kab, p.name as prov 
-                                   FROM districts d
-                                   JOIN regencies r ON d.regency_id = r.id
-                                   JOIN provinces p ON r.province_id = p.id
-                                   WHERE d.name LIKE ? LIMIT 5");
+
+        } elseif ($_GET['action'] === 'search_kecamatan') {
+            $stmt = $pdo->prepare("
+                SELECT k.nama AS kec, kb.nama AS kab, p.nama AS prov
+                FROM kecamatan k
+                JOIN kabupaten kb ON k.kabupaten_id = kb.id
+                JOIN provinsi  p  ON kb.provinsi_id = p.id
+                WHERE k.nama LIKE ?
+                LIMIT 5
+            ");
             $stmt->execute(["$q%"]);
             echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
         }
@@ -56,7 +58,6 @@ try {
         input { width: 100%; padding: 12px; border: 1px solid #d2d2d7; border-radius: 10px; font-size: 15px; outline: none; box-sizing: border-box; background: #fbfbfd; }
         input:focus { border-color: #0071e3; background: #fff; }
         .status { margin-top: 10px; min-height: 20px; }
-        /* Style untuk Gap antar hasil */
         .result-box { background: #f2f2f7; padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; display: block; line-height: 1.4; }
         .loc-detail { color: #86868b; font-size: 12px; display: block; margin-top: 2px; }
         .loader { font-size: 11px; color: #0071e3; display: none; margin-bottom: 5px; }
@@ -68,7 +69,7 @@ try {
 
 <div class="card">
     <h2>Cek Wilayah</h2>
-    
+
     <div class="input-group">
         <label>Kelurahan / Desa</label>
         <div id="loadKel" class="loader">Loading...</div>
@@ -85,7 +86,7 @@ try {
 </div>
 
 <script>
-    function debounce(func, timeout = 300){
+    function debounce(func, timeout = 300) {
         let timer;
         return (...args) => {
             clearTimeout(timer);
@@ -99,15 +100,15 @@ try {
         if (val.length < 3) { resDiv.innerHTML = ""; return; }
         loader.style.display = 'block';
         try {
-            const response = await fetch(`?action=search_kelurahan&q=${val}`);
+            const response = await fetch(`?action=search_kelurahan&q=${encodeURIComponent(val)}`);
             const data = await response.json();
-            if (data.length > 0) {
-                resDiv.innerHTML = data.map(item => `
+            resDiv.innerHTML = data.length > 0
+                ? data.map(item => `
                     <div class="result-box">
                         <b>${item.desa}</b>
                         <span class="loc-detail">Kec. ${item.kec}, ${item.kab}, ${item.prov}</span>
-                    </div>`).join('');
-            } else { resDiv.innerHTML = `<span class="not-found">Desa tidak ditemukan</span>`; }
+                    </div>`).join('')
+                : `<span class="not-found">Desa tidak ditemukan</span>`;
         } catch (e) { console.error(e); }
         loader.style.display = 'none';
     });
@@ -118,15 +119,15 @@ try {
         if (val.length < 3) { resDiv.innerHTML = ""; return; }
         loader.style.display = 'block';
         try {
-            const response = await fetch(`?action=search_kecamatan&q=${val}`);
+            const response = await fetch(`?action=search_kecamatan&q=${encodeURIComponent(val)}`);
             const data = await response.json();
-            if (data.length > 0) {
-                resDiv.innerHTML = data.map(item => `
+            resDiv.innerHTML = data.length > 0
+                ? data.map(item => `
                     <div class="result-box">
                         <b>${item.kec}</b>
                         <span class="loc-detail">${item.kab}, ${item.prov}</span>
-                    </div>`).join('');
-            } else { resDiv.innerHTML = `<span class="not-found">Kecamatan tidak ditemukan</span>`; }
+                    </div>`).join('')
+                : `<span class="not-found">Kecamatan tidak ditemukan</span>`;
         } catch (e) { console.error(e); }
         loader.style.display = 'none';
     });

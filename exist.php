@@ -1,7 +1,6 @@
 <?php
-// Konfigurasi Database
 $host = 'localhost';
-$db   = 'indonesia'; 
+$db   = 'my_nation';
 $user = 'root';
 $pass = '';
 
@@ -11,17 +10,36 @@ try {
 
     if (isset($_GET['action']) && $_GET['action'] === 'check_existence') {
         header('Content-Type: application/json');
-        $q = strtoupper(trim($_GET['q']));
+        $q    = strtoupper(trim($_GET['q']));
         $type = $_GET['type'];
-        
+
         if ($type === 'kelurahan') {
-            $stmt = $pdo->prepare("SELECT v.name as target, d.name as p1, r.name as p2, p.name as p3 FROM villages v JOIN districts d ON v.district_id = d.id JOIN regencies r ON d.regency_id = r.id JOIN provinces p ON r.province_id = p.id WHERE v.name = ?");
+            $stmt = $pdo->prepare("
+                SELECT d.nama AS target, k.nama AS p1, kb.nama AS p2, p.nama AS p3
+                FROM desa d
+                JOIN kecamatan k  ON d.kecamatan_id  = k.id
+                JOIN kabupaten kb ON k.kabupaten_id   = kb.id
+                JOIN provinsi  p  ON kb.provinsi_id   = p.id
+                WHERE d.nama = ?
+            ");
         } elseif ($type === 'kecamatan') {
-            $stmt = $pdo->prepare("SELECT d.name as target, r.name as p1, p.name as p2, '' as p3 FROM districts d JOIN regencies r ON d.regency_id = r.id JOIN provinces p ON r.province_id = p.id WHERE d.name = ?");
+            $stmt = $pdo->prepare("
+                SELECT k.nama AS target, kb.nama AS p1, p.nama AS p2, '' AS p3
+                FROM kecamatan k
+                JOIN kabupaten kb ON k.kabupaten_id = kb.id
+                JOIN provinsi  p  ON kb.provinsi_id = p.id
+                WHERE k.nama = ?
+            ");
         } else {
-            $stmt = $pdo->prepare("SELECT r.name as target, p.name as p1, '' as p2, '' as p3 FROM regencies r JOIN provinces p ON r.province_id = p.id WHERE r.name = ?");
+            // kabupaten
+            $stmt = $pdo->prepare("
+                SELECT kb.nama AS target, p.nama AS p1, '' AS p2, '' AS p3
+                FROM kabupaten kb
+                JOIN provinsi p ON kb.provinsi_id = p.id
+                WHERE kb.nama = ?
+            ");
         }
-        
+
         $stmt->execute([$q]);
         $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
         echo json_encode(count($results) > 0 ? $results : ['error' => 'TIDAK DITEMUKAN']);
@@ -42,23 +60,18 @@ try {
         .container { max-width: 1200px; margin: 0 auto; background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,0.05); }
         .header-flex { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
         
-        /* Layout Grid */
         .master-wrapper { display: flex; flex-direction: column; border: 1px solid #d2d2d7; border-radius: 14px; overflow: hidden; background: #fff; }
         .table-header { display: grid; grid-template-columns: 350px 1fr; background: #fbfbfd; border-bottom: 1px solid #d2d2d7; font-size: 12px; font-weight: 600; color: #86868b; text-transform: uppercase; }
         .table-header div { padding: 12px 15px; }
 
-        /* Row Container */
         #rows-container { display: flex; flex-direction: column; }
         
-        /* Baris Data */
         .data-row { display: grid; grid-template-columns: 350px 1fr; border-bottom: 1px solid #f0f0f2; min-height: 50px; }
         .data-row:last-child { border-bottom: none; }
 
-        /* Kolom Input (Bukan lagi satu kotak besar, tapi baris demi baris) */
         .col-input { border-right: 1px solid #f0f0f2; padding: 12px 15px; font-size: 13px; background: #fbfbfd; outline: none; word-break: break-all; }
         .col-output { padding: 10px 15px; font-size: 13px; display: flex; align-items: flex-start; flex-wrap: wrap; gap: 6px; background: #fff; }
 
-        /* Elements */
         .badge-count { background: #2ea44f; color: white; padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 9px; }
         .loc-tag { background: #f5f5f7; border: 1px solid #d2d2d7; padding: 4px 10px; border-radius: 6px; font-size: 11px; color: #515154; line-height: 1.4; }
         .not-found { color: #ff3b30; font-size: 11px; font-weight: 500; }
@@ -88,44 +101,39 @@ try {
             <div>Nama Wilayah</div>
             <div>Hasil Database</div>
         </div>
-        <div id="rows-container">
-            </div>
+        <div id="rows-container"></div>
     </div>
 </div>
 
 <script>
-    const pasteArea = document.getElementById('bulk-paste-area');
+    const pasteArea     = document.getElementById('bulk-paste-area');
     const rowsContainer = document.getElementById('rows-container');
-    const searchType = document.getElementById('searchType');
-    const cache = new Map();
+    const searchType    = document.getElementById('searchType');
+    const cache         = new Map();
 
     pasteArea.addEventListener('input', debounce(() => processData(), 500));
 
     async function processData() {
-        const text = pasteArea.value;
-        const lines = text.split('\n').map(l => l.trim()).filter(l => l !== "");
-        
-        rowsContainer.innerHTML = ''; // Reset tampilan bawah
+        const lines = pasteArea.value.split('\n').map(l => l.trim()).filter(l => l !== "");
+        rowsContainer.innerHTML = '';
 
         for (let name of lines) {
-            // 1. Buat Baris Baru
-            const row = document.createElement('div');
+            const row   = document.createElement('div');
             row.className = 'data-row';
-            
-            const colIn = document.createElement('div');
+
+            const colIn  = document.createElement('div');
             colIn.className = 'col-input';
             colIn.innerText = name;
-            
+
             const colOut = document.createElement('div');
             colOut.className = 'col-output';
             colOut.innerHTML = `<span class="loader">Checking...</span>`;
-            
+
             row.appendChild(colIn);
             row.appendChild(colOut);
             rowsContainer.appendChild(row);
 
-            // 2. Cek Cache atau Fetch
-            const type = searchType.value;
+            const type     = searchType.value;
             const cacheKey = `${type}_${name}`;
 
             if (cache.has(cacheKey)) {
@@ -133,7 +141,7 @@ try {
             } else {
                 try {
                     const response = await fetch(`?action=check_existence&q=${encodeURIComponent(name)}&type=${type}`);
-                    const data = await response.json();
+                    const data     = await response.json();
                     cache.set(cacheKey, data);
                     renderResult(colOut, data);
                 } catch (e) {
@@ -154,7 +162,6 @@ try {
                 badge.innerText = `${data.length} MATCH`;
                 container.appendChild(badge);
             }
-            
             data.forEach(item => {
                 const tag = document.createElement('div');
                 tag.className = 'loc-tag';
@@ -165,7 +172,7 @@ try {
         }
     }
 
-    function debounce(func, timeout = 300){
+    function debounce(func, timeout = 300) {
         let timer;
         return (...args) => {
             clearTimeout(timer);
